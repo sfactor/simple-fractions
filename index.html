@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grogu's Math Training</title>
+    <style>
+        :root {
+            --grogu-green: #789960;
+            --grogu-robe: #a68b6c;
+            --bg-color: #f4f4f9;
+            --card-bg: #ffffff;
+            --text-color: #333;
+            --error-red: #d9534f;
+            --success-green: #5cb85c;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        h1 { color: var(--grogu-green); text-align: center; margin-bottom: 10px; }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: var(--card-bg);
+            border-radius: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            padding: 30px;
+            text-align: center;
+        }
+
+        /* --- Grogu Character Area --- */
+        .grogu-area {
+            font-size: 80px;
+            margin: 20px 0;
+            transition: transform 0.3s ease;
+        }
+        .grogu-happy { transform: scale(1.1) rotate(-5deg); }
+        .grogu-sad { transform: scale(0.9) rotate(10deg); filter: grayscale(50%); }
+
+        .bubble {
+            background: #eee;
+            border-radius: 15px;
+            padding: 15px;
+            display: inline-block;
+            position: relative;
+            margin-bottom: 20px;
+            font-size: 1.2em;
+            font-style: italic;
+            color: #555;
+        }
+
+        /* --- Game Elements --- */
+        .stat-bar {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            font-weight: bold;
+            color: #777;
+        }
+
+        .question-box {
+            font-size: 3em;
+            margin: 30px 0;
+            font-weight: bold;
+            color: var(--grogu-robe);
+        }
+
+        input[type="number"] {
+            font-size: 2em;
+            padding: 10px;
+            width: 120px;
+            text-align: center;
+            border: 3px solid #ddd;
+            border-radius: 10px;
+            outline: none;
+        }
+
+        input[type="number"]:focus { border-color: var(--grogu-green); }
+
+        button {
+            background-color: var(--grogu-green);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #648150; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+
+        /* --- Feedback Styles --- */
+        .feedback {
+            margin-top: 20px;
+            font-size: 1.5em;
+            font-weight: bold;
+            min-height: 1.5em;
+        }
+        .correct { color: var(--success-green); }
+        .incorrect { color: var(--error-red); }
+
+        /* --- History / Summary --- */
+        .history-list {
+            list-style: none;
+            padding: 0;
+            text-align: left;
+            margin-top: 20px;
+            border-top: 2px solid #eee;
+            padding-top: 20px;
+        }
+        .history-item {
+            padding: 10px;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+        }
+        .badge-success { background: var(--success-green); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.8em; }
+        .badge-fail { background: var(--error-red); color: white; padding: 2px 8px; border-radius: 4px; font-size: 0.8em; }
+        
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="app">
+        <h1>Grogu's Math Training</h1>
+        
+        <div class="stat-bar">
+            <span id="progress-display">Question 1 / 10</span>
+            <span id="streak-display">Streak: 0</span>
+        </div>
+
+        <div class="grogu-area" id="grogu-avatar">👽</div> 
+        <div class="bubble" id="grogu-msg">"Ready to train, are you?"</div>
+
+        <div id="game-screen">
+            <div class="question-box" id="question-text">Loading...</div>
+            
+            <input type="number" id="answer-input" placeholder="?" autocomplete="off">
+            <br>
+            <button id="submit-btn" onclick="checkAnswer()">Submit</button>
+            
+            <div class="feedback" id="feedback-text"></div>
+            
+            <button id="next-btn" class="hidden" onclick="nextQuestion()">Next Question &rarr;</button>
+        </div>
+
+        <div id="summary-screen" class="hidden">
+            <h2>Challenge Complete!</h2>
+            <p id="summary-text"></p>
+            <button onclick="startNewChallenge()">Start New Challenge</button>
+        </div>
+
+        <div id="history-section">
+            <h3>Mission Log</h3>
+            <ul class="history-list" id="history-list"></ul>
+            <button onclick="clearHistory()" style="background:#ccc; font-size:0.8em; padding:5px 10px;">Clear History</button>
+        </div>
+    </div>
+
+    <script>
+        // --- State Management ---
+        const TOTAL_QUESTIONS = 10;
+        let currentQuestionIndex = 0;
+        let correctCount = 0;
+        let incorrectCount = 0;
+        let currentQuestion = {};
+        
+        // --- On Load ---
+        window.onload = function() {
+            renderHistory();
+            startNewChallenge();
+        };
+
+        // --- Core Game Logic ---
+
+        function startNewChallenge() {
+            // Reset state
+            currentQuestionIndex = 0;
+            correctCount = 0;
+            incorrectCount = 0;
+
+            // UI Updates
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('summary-screen').classList.add('hidden');
+            updateProgress();
+            setGrogu('neutral', "Focus...");
+            
+            generateQuestion();
+        }
+
+        function generateQuestion() {
+            // Clear inputs
+            document.getElementById('answer-input').value = '';
+            document.getElementById('answer-input').disabled = false;
+            document.getElementById('answer-input').focus();
+            document.getElementById('submit-btn').classList.remove('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            document.getElementById('feedback-text').innerText = '';
+
+            // Randomly choose Type 1 or Type 2
+            const type = Math.random() > 0.5 ? 1 : 2;
+
+            let percentage, whole, answer;
+
+            if (type === 1) {
+                // Type 1: 9% of 200 (Whole is multiple of 100)
+                // Constraints: Whole [100, 900], Percent [1, 99]
+                let multiplier = Math.floor(Math.random() * 9) + 1; // 1 to 9
+                whole = multiplier * 100;
+                percentage = Math.floor(Math.random() * 99) + 1;
+                answer = (whole / 100) * percentage;
+            } else {
+                // Type 2: 40% of 5 (Standard multiplication logic)
+                // Constraint: We want WHOLE NUMBER answers for now to build confidence.
+                // We reverse engineer: Pick an answer and a base, calculate percent.
+                
+                // Possible small bases: 5, 10, 20, 25, 40, 50
+                const bases = [5, 10, 20, 25, 40, 50];
+                whole = bases[Math.floor(Math.random() * bases.length)];
+                
+                // We need (Percent * Whole) / 100 = Integer Answer
+                // So Percent must be such that (Percent * Whole) is divisible by 100.
+                
+                // Let's brute force valid percentages for this base
+                let validPercentages = [];
+                for(let p=1; p<=100; p++) {
+                    if ((p * whole) % 100 === 0) {
+                        validPercentages.push(p);
+                    }
+                }
+                percentage = validPercentages[Math.floor(Math.random() * validPercentages.length)];
+                answer = (percentage * whole) / 100;
+            }
+
+            currentQuestion = {
+                type: type,
+                whole: whole,
+                percent: percentage,
+                answer: answer
+            };
+
+            document.getElementById('question-text').innerText = `${percentage}% of ${whole} = ?`;
+        }
+
+        function checkAnswer() {
+            const input = document.getElementById('answer-input');
+            const userVal = parseFloat(input.value);
+            const feedback = document.getElementById('feedback-text');
+
+            if (isNaN(userVal)) return; // Do nothing if empty
+
+            input.disabled = true; // Lock input
+            document.getElementById('submit-btn').classList.add('hidden');
+            document.getElementById('next-btn').classList.remove('hidden');
+
+            if (userVal === currentQuestion.answer) {
+                // Correct
+                correctCount++;
+                feedback.innerHTML = `<span class="correct">Correct! The answer is ${currentQuestion.answer}.</span>`;
+                setGrogu('happy', "Strong with the Force, you are!");
+            } else {
+                // Incorrect
+                incorrectCount++;
+                feedback.innerHTML = `<span class="incorrect">Not quite. The answer was ${currentQuestion.answer}.</span>`;
+                setGrogu('sad', "Patience you must have.");
+            }
+            
+            updateProgress();
+            
+            // Auto focus next button for keyboard usability
+            document.getElementById('next-btn').focus();
+        }
+
+        function nextQuestion() {
+            currentQuestionIndex++;
+            if (currentQuestionIndex >= TOTAL_QUESTIONS) {
+                endChallenge();
+            } else {
+                setGrogu('neutral', "Next one...");
+                generateQuestion();
+                updateProgress();
+            }
+        }
+
+        function endChallenge() {
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('summary-screen').classList.remove('hidden');
+
+            const isPerfect = correctCount === TOTAL_QUESTIONS;
+            const summaryTitle = isPerfect ? "Jedi Master!" : "Training Complete";
+            const summaryMsg = `You got ${correctCount} correct and ${incorrectCount} incorrect.`;
+
+            document.querySelector('#summary-screen h2').innerText = summaryTitle;
+            document.getElementById('summary-text').innerText = summaryMsg;
+
+            setGrogu(isPerfect ? 'happy' : 'neutral', isPerfect ? "This is the way." : "Keep training!");
+
+            saveToHistory(correctCount, incorrectCount);
+        }
+
+        // --- UI Helpers ---
+
+        function updateProgress() {
+            document.getElementById('progress-display').innerText = `Question ${currentQuestionIndex + 1} / ${TOTAL_QUESTIONS}`;
+        }
+
+        function setGrogu(mood, text) {
+            const avatar = document.getElementById('grogu-avatar');
+            const msg = document.getElementById('grogu-msg');
+            
+            // Reset classes
+            avatar.className = 'grogu-area';
+            
+            if (mood === 'happy') {
+                avatar.innerHTML = '🐸✨'; // Happy Grogu/Frog
+                avatar.classList.add('grogu-happy');
+            } else if (mood === 'sad') {
+                avatar.innerHTML = '😿'; // Sad Grogu/Cat
+                avatar.classList.add('grogu-sad');
+            } else {
+                avatar.innerHTML = '👽'; // Neutral Grogu/Alien
+            }
+            
+            msg.innerText = `"${text}"`;
+        }
+
+        // --- Local Storage History ---
+
+        function saveToHistory(correct, incorrect) {
+            const history = JSON.parse(localStorage.getItem('mathHistory')) || [];
+            const timestamp = new Date().toLocaleString();
+            const status = (correct === 10) ? 'Complete' : 'Attempt';
+            
+            history.unshift({ date: timestamp, correct: correct, incorrect: incorrect, status: status });
+            localStorage.setItem('mathHistory', JSON.stringify(history));
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const list = document.getElementById('history-list');
+            const history = JSON.parse(localStorage.getItem('mathHistory')) || [];
+            
+            list.innerHTML = '';
+            
+            history.forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'history-item';
+                
+                const badgeClass = item.status === 'Complete' ? 'badge-success' : 'badge-fail';
+                
+                li.innerHTML = `
+                    <span>${item.date}</span>
+                    <span>
+                        <span class="${badgeClass}">${item.status}</span> 
+                        (${item.correct}/${item.correct + item.incorrect})
+                    </span>
+                `;
+                list.appendChild(li);
+            });
+        }
+        
+        // Handle 'Enter' key
+        document.getElementById('answer-input').addEventListener("keypress", function(event) {
+            if (event.key === "Enter") {
+                checkAnswer();
+            }
+        });
+    </script>
+</body>
+</html>
